@@ -1,14 +1,15 @@
-import { and, eq } from "drizzle-orm";
-import { database } from "../../database/client.js";
-import { accounts, freelancer_metadata, freelancer_portfolios } from "../../database/schema.js";
-import { FreeLancerProfileData, PortfolioData, SaveFreelancerProfileInput } from "./@types.js";
-import { env } from "../../config/env.js";
-import { ApiError } from "../../utils/api-error.js";
-import { imagekit } from '../../config/imagekit.js';
+import { and, count, desc, eq } from "drizzle-orm";
+import { PgColumn } from "drizzle-orm/pg-core";
 import { randomUUID } from "node:crypto";
-import { redis } from "../../config/redis.js";
 import { ACCOUNT_AUTH_CACHE_TTL_SECONDS, getAccountAuthCacheKey } from "../../config/constants.js";
+import { env } from "../../config/env.js";
+import { imagekit } from '../../config/imagekit.js';
+import { redis } from "../../config/redis.js";
+import { database } from "../../database/client.js";
+import { accounts, client_metadata, freelancer_metadata, freelancer_portfolios, job_posts, proposals } from "../../database/schema.js";
+import { ApiError } from "../../utils/api-error.js";
 import { addConnects } from "../connects/connects.service.js";
+import { FreeLancerProfileData, PortfolioData, SaveFreelancerProfileInput } from "./@types.js";
 
 export const getFreelancerProfile = async (userId: string): Promise<FreeLancerProfileData | null> => {
     const [result] = await database
@@ -98,15 +99,15 @@ const uploadPortfolioImages = async (userId: string, portfolios: PortfolioData[]
 
 export const saveFreelancerProfile = async (input: SaveFreelancerProfileInput): Promise<FreeLancerProfileData> => {
     const existingImages = await database
-    .select({
-        cover_image: freelancer_portfolios.cover_image
-    })
-    .from(freelancer_portfolios)
-    .innerJoin(
-        freelancer_metadata,
-        eq(freelancer_portfolios.freelancer_id, freelancer_metadata.id)
-    )
-    .where(eq(freelancer_metadata.auth_id, input.userId));
+        .select({
+            cover_image: freelancer_portfolios.cover_image
+        })
+        .from(freelancer_portfolios)
+        .innerJoin(
+            freelancer_metadata,
+            eq(freelancer_portfolios.freelancer_id, freelancer_metadata.id)
+        )
+        .where(eq(freelancer_metadata.auth_id, input.userId));
 
     const { uploadedPortfolios, uploadedFileIds } = await uploadPortfolioImages(input.userId, input.portfolios)
 
@@ -191,9 +192,9 @@ export const saveFreelancerProfile = async (input: SaveFreelancerProfileInput): 
 
     await Promise.allSettled(
         existingImages
-        .map(({ cover_image }) => cover_image.imageId)
-        .filter((filterId) => filterId && !retainedImageIds.has(filterId))
-        .map((filedId) => imagekit.files.delete(filedId))
+            .map(({ cover_image }) => cover_image.imageId)
+            .filter((filterId) => filterId && !retainedImageIds.has(filterId))
+            .map((filedId) => imagekit.files.delete(filedId))
     );
 
     try {
@@ -214,4 +215,78 @@ export const saveFreelancerProfile = async (input: SaveFreelancerProfileInput): 
     );
 
     return profile;
+};
+
+export const getMatchedJobPosts = async (userId: string, filters: {
+    sort?: 'best-match' | 'recent';
+    levels?: string[];
+    duration?: string[];
+    minBudget?: number;
+    maxBudget?: number;
+    minProposals?: number;
+    maxProposals?: number;
+    paymentVerified?: boolean;
+} = {}) => {
+    const [profile] = await database
+        .select({ skills: freelancer_metadata.skills })
+        .from(freelancer_metadata)
+        .where(eq(freelancer_metadata.auth_id, userId));
+
+    if (!profile) throw new ApiError(404, 'Freelancer profile not found');
+
+    const skills = profile.skills.map((skill) => skill.toLowerCase());
+
+    const jobs = await database
+        .select({
+            job: job_posts,
+            companyName: client_metadata.company_name,
+            paymentVerfied: accounts.paymentMethodVerified,
+        })
+        .from(job_posts)
+        .innerJoin(accounts, eq(job_posts.client_id, accounts.auth_id))
+        .innerJoin(client_metadata, eq(job_posts.client_id, client_metadata.auth_id))
+        .where(eq(job_posts.status, 'PUBLISHED'))
+        .orderBy(desc(job_posts.published_At));
+
+    const proposalCounts = await database
+        .select({
+            jobId: proposals.job_id,
+            count: count(proposals.id)
+        })
+        .from(proposals)
+        .groupBy(proposals.job_id);
+
+    const counts = new Map(proposalCounts?.map((item) => [item.jobId, Number(item.count)]));
+
+    const filteredJobs = jobs.map(({ job, companyName, paymentVerfied }) => ({
+        ...job,
+        companyName,
+        ppaymentVerified: paymentVerfied === true,
+        proposalCount: counts?.get(job.id) ?? 0,
+    })).filter((job) => {
+        const budget = Number(job.total_budget);
+        return (
+            (!filters.levels?.length || filters.levels.includes(job.expertise_level)) &&
+            (!filters.duration?.length || filters.duration.includes(job.expected_duration)) &&
+            (filters.minBudget === undefined || budget >= filters.minBudget) &&
+            (filters.maxBudget === undefined || budget <= filters.maxBudget) &&
+            (filters.minProposals === undefined || job.proposalCount >= filters.minProposals) &&
+            (filters.maxProposals === undefined || job.proposalCount <= filters.maxProposals) &&
+            (!filters.paymentVerified || job.ppaymentVerified)
+        );
+    });
+
+    if (filters.sort === 'recent') return filteredJobs;
+
+    return filteredJobs.map((job) => {
+        const jobSkills = job.skills.map((skill) => skill.toLowerCase());
+        const content = `${job.title} ${job.description}`.toLowerCase();
+        const skillMatches = skills.filter((skill) => jobSkills.some((jobSkill) => jobSkill === skill || jobSkill.includes(skill) || skill.includes(jobSkill))).length;
+        const contentMatches = skills.filter((skill) => content.includes(skill)).length;
+
+        return {
+            ...job,
+            matchScore: skillMatches * 2 + contentMatches
+        }
+    }).filter((job) => job.matchScore > 0).sort((a, b) => b.matchScore - a.matchScore || new Date(b.published_At ?? b.created_At ?? 0).getTime() - new Date(a.published_At ?? a.created_At ?? 0).getTime());
 };
