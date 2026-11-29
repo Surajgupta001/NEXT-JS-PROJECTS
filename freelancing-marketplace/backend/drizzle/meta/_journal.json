@@ -106,6 +106,13 @@
       "when": 1794910700624,
       "tag": "0014_neat_otto_octavius",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795860712137,
+      "tag": "0015_easy_warstar",
+      "breakpoints": true
     }
   ]
 }

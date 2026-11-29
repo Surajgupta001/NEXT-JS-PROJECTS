@@ -4,7 +4,8 @@ import { ApiResponse } from "../../types/common.types.js";
 import { ApiError } from "../../utils/api-error.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { FreeLancerProfileData, SaveFreelancerProfileInput } from "./@types.js";
-import { getFreelancerProfile, saveFreelancerProfile } from "./freelancer.service.js";
+import { getFreelancerProfile, getMatchedJobPosts, saveFreelancerProfile } from "./freelancer.service.js";
+import { parse } from "node:path";
 
 export const requireFreelancer = (request: Parameters<RequestHandler>[0]) => {
     if (!request.auth) {
@@ -128,4 +129,32 @@ export const upsertFreelancerProfile: RequestHandler = asyncHandler(async (reque
     };
 
     response.status(200).json(body);
+});
+
+export const getFreelancerJobFeed: RequestHandler = asyncHandler(async (request, response) => {
+    const auth = requireFreelancer(request);
+    const list = (value: unknown) => typeof value === 'string' ? value.split(',').filter(Boolean) : undefined;
+    const number = (value: unknown) => {
+        const parsed = Number(value);
+        return value !== undefined && Number.isFinite(parsed) ? parsed : undefined;
+    };
+
+    const filters = {
+        sort: request.query.filter === 'recent' ? 'recent' : 'best-match',
+        levels: list(request.query.levels),
+        duration: list(request.query.duration),
+        minBudget: number(request.query.minBudget),
+        maxBudget: number(request.query.maxBudget),
+        minProposals: number(request.query.minProposals),
+        maxProposals: number(request.query.maxProposals),
+        paymentVerified: request.query.paymentVerified === 'true',
+    } as const;
+
+    const jobs = await getMatchedJobPosts(auth.userId, filters);
+
+    response.status(200).json({
+        success: true,
+        message: filters.sort === 'recent' ? 'Recent job posts retrieved' : 'Best matched job posts retrieved',
+        data: jobs
+    });
 });

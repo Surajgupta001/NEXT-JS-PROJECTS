@@ -1,7 +1,5 @@
-import { create } from "domain";
-import { desc, is, relations } from "drizzle-orm";
+import { relations } from "drizzle-orm";
 import { boolean, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { stripe } from "../config/stripe.js";
 
 export const accountRole = pgEnum("account_role", ["FREELANCER", "CLIENT"]);
 
@@ -178,3 +176,24 @@ export const notifications = pgTable("notifications", {
     read_at: timestamp("read_at", { withTimezone: true }),
     created_At: timestamp("created_At", { withTimezone: true }).defaultNow(),
 });
+
+export const proposals = pgTable("proposals", {
+    id: uuid("id").defaultRandom().primaryKey(),
+    job_id: uuid("job_id").notNull().references(() => job_posts.id, { onDelete: "cascade" }),
+    sender_id: text("sender_id").notNull(),
+    sender_type: text("sender_type").notNull(),
+    cover_letter: text("cover_letter").notNull(),
+    bid_amount: numeric("bid_amount", { precision: 9, scale: 2 }).notNull(),
+    duration: text("duration").notNull(),
+    screening_answers: jsonb("screening_answers").$type<Array<{ question: string, asnwer: string }>>().notNull().default([]),
+    status: text("status").notNull().default("SUBMITTED"),
+    created_At: timestamp("created_At", { withTimezone: true }).defaultNow(),
+    updated_At: timestamp("updated_At", { withTimezone: true }).defaultNow(),
+});
+
+export const proposalsRelations = relations(proposals, ({ one }) => ({
+    job: one(job_posts, {
+        fields: [proposals.job_id],
+        references: [job_posts.id],
+    }),
+}));
