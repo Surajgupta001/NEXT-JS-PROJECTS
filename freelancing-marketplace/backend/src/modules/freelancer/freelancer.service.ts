@@ -261,7 +261,7 @@ export const getMatchedJobPosts = async (userId: string, filters: {
     const filteredJobs = jobs.map(({ job, companyName, paymentVerfied }) => ({
         ...job,
         companyName,
-        ppaymentVerified: paymentVerfied === true,
+        paymentVerified: paymentVerfied === true,
         proposalCount: counts?.get(job.id) ?? 0,
     })).filter((job) => {
         const budget = Number(job.total_budget);
@@ -272,7 +272,7 @@ export const getMatchedJobPosts = async (userId: string, filters: {
             (filters.maxBudget === undefined || budget <= filters.maxBudget) &&
             (filters.minProposals === undefined || job.proposalCount >= filters.minProposals) &&
             (filters.maxProposals === undefined || job.proposalCount <= filters.maxProposals) &&
-            (!filters.paymentVerified || job.ppaymentVerified)
+            (!filters.paymentVerified || job.paymentVerified)
         );
     });
 

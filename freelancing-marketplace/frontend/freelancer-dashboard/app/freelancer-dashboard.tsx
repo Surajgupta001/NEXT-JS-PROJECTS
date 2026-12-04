@@ -1,29 +1,136 @@
 "use client";
 
 import { Icon } from "@iconify/react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { format } from "timeago.js";
 import { DashboardHeader } from "./_components/dashboard/dashboard-header";
 import { WorkspaceSidebar } from "./_components/dashboard/workspace-sidebar";
 import { JobCard } from "./_components/jobs/job-card";
 import { emptyJobFilters, JobFilterPopover, type JobFilters } from "./_components/jobs/job-filter-popover";
-import { dashboardJobs } from "./_components/jobs/jobs-data";
 import { ProposalModal } from "./_components/jobs/proposal-modal";
 import type { Job } from "./_components/jobs/types";
-import { redirect } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { useAuth, useUser } from "@clerk/nextjs";
+import { useUser, useAuth } from "@clerk/nextjs";
+
+type DashboardJobResponse = {
+  id: string;
+  title: string;
+  companyName: string;
+  paymentVerified: boolean;
+  published_At: string | Date | null;
+  created_At: string | Date | null;
+  total_budget: string | number;
+  expertise_level: string;
+  expected_duration: string;
+  description: string;
+  skills: string[];
+  proposalCount: number;
+  matchScore?: number;
+};
+
+export const proposalRange = (range: string) => {
+  if (range === 'less than 5') return { maxProposals: '4' };
+  if (range === '5 to 10') return { minProposals: '5', maxProposals: '10' };
+  if (range === '11 to 15') return { minProposals: '11', maxProposals: '15' };
+  return {};
+};
+
+const JobCardSkeleton = () => {
+  return (
+    <div className="grid gap-4" aria-label="Loading job posts" aria-busy="true">
+      {[0, 2].map((item) => (
+        <div key={item} className="bg-white border animate-pulse rounded-2xl border-black/8 p-7">
+          <div className="w-32 h-3 rounded-full bg-[#e5e8e2]" />
+          <div className="mt-4 h-6 e-3/4 rounded-full bg-[#dfe4dc]" />
+          <div className="mt-5 h-3 w-2/5 rounded-full bg-[#e9ece6]" />
+          <div className="mt-6 h-3 w-full rounded-full bg-[#e5e8e2]" />
+          <div className="mt-2 h-3 w-4/5 rounded-full bg-[#e9ece6]" />
+          <div className="flex gap-2 mt-6">
+            {[20, 24, 16].map((width) => (
+              <div key={width} className="rounded-lg h-7 bg-[#e5e8e2]" style={{ width: `${width}%` }} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function FreelancerDashboard() {
 
-  const { user } = useUser();
-  const { getToken } = useAuth();
-
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("Best matches");
-  const [saved, setSaved] = useState<number[]>([]);
+  const [saved, setSaved] = useState<Array<number | string>>([]);
   const [proposalJob, setProposalJob] = useState<Job | null>(null);
   const [filters, setFilters] = useState<JobFilters>(emptyJobFilters);
+
+  const { user, isLoaded } = useUser();
+  const { getToken } = useAuth();
+
+  const { data: profileMetaData, isLoading: profileMetaDataLoading } = useQuery({
+    queryKey: ['profile-metadata'],
+    enabled: Boolean(user),
+    queryFn: async () => {
+      const token = await getToken();
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SERVER_URI}/freelancer/profile?role=freelancer`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        cache: 'no-store',
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Failed to fetch profile metadata');
+      }
+
+      return result.data;
+    }
+  });
+
+  const personalFields = [
+    user?.firstName,
+    user?.lastName,
+    profileMetaData?.country,
+    profileMetaData?.city,
+  ];
+
+  const professionalFields = [
+    profileMetaData?.professional_title,
+    profileMetaData?.professional_description,
+    profileMetaData?.hourly_rate,
+    profileMetaData?.availability_status,
+    profileMetaData?.weekly_availability,
+    profileMetaData?.experience_level,
+  ];
+
+  const skills = profileMetaData?.skills || [];
+  const portfolios = profileMetaData?.portfolios || [];
+  const completedLanguages = profileMetaData?.languages?.filter(
+    (item: { language: string }) => item.language
+  ).length ?? 0;
+  const strength = Number((
+    (user?.hasImage ? 10 : 0) +
+    personalFields.filter(Boolean).length * 3.75 +
+    professionalFields.filter(Boolean).length * 5 +
+    Math.min(skills.length / 10, 1) * 15 +
+    Math.min(completedLanguages / 3, 1) * 10 +
+    Math.min(portfolios.length / 3, 1) * 20
+  ).toFixed(2));
+
+  const strengthSuggestions = [
+    !user?.hasImage && "Add a profile photo",
+    personalFields.some((field) => !field) && "Complete your personal details",
+    professionalFields.some((field) => !field) && "Complete your professional details",
+    skills.length < 10 && `Add ${10 - skills.length} more skills`,
+    completedLanguages < 3 && `Add ${3 - completedLanguages} more languages`,
+    portfolios.length < 3 && `Add ${3 - portfolios.length} more portfolio projects`,
+  ].filter(Boolean) as string[];
 
   const activeFilterCount =
     filters.experienceLevels.length +
@@ -55,9 +162,79 @@ export function FreelancerDashboard() {
     }
   });
 
+  const query = useMemo(() => {
+    const params = new URLSearchParams({
+      role: 'freelancer',
+      filter: activeTab === 'Most recent' ? 'recent' : 'best-match',
+    });
+    if (filters.experienceLevels.length) {
+      params.set('levels', filters.experienceLevels.join(','));
+    }
+    if (filters.durations.length) {
+      params.set('duration', filters.durations.join(','));
+    }
+    if (filters.minBudget) {
+      params.set('minBudget', filters.minBudget);
+    }
+    if (filters.maxBudget) {
+      params.set('maxBudget', filters.maxBudget);
+    }
+    if (filters.verifiedOnly) {
+      params.set('paymentVerified', 'true');
+    }
+    Object.entries(proposalRange(filters.proposalRange)).forEach(
+      ([key, value]) => params.set(key, value)
+    )
+  }, [activeTab, filters]);
+
+  const { data: jobs = [], isLoading: jobsLoading } = useQuery({
+    queryKey: ['freelancer-jobs', query],
+    enabled: Boolean(user),
+    queryFn: async () => {
+      const token = await getToken();
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_SERVER_URI}/freelancer/jobs?${query}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        cache: 'no-store',
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Failed to fetch profile metadata');
+      }
+
+      if (!Array.isArray(result.data)) {
+        throw new Error('Invalid jobs response from the server');
+      }
+
+      return result.data as DashboardJobResponse[];
+    }
+  });
+
+  const mappedJobs = useMemo<Job[]>(() => {
+    return jobs.map((job) => ({
+      id: job.id,
+      title: job.title,
+      company: job.companyName,
+      verified: job.paymentVerified,
+      posted: format(job.published_At ?? job.created_At ?? new Date()),
+      type: 'Fixed price',
+      budget: `$${Number(job.total_budget).toLocaleString()}`,
+      level: job.expertise_level,
+      duration: job.expected_duration,
+      description: job.description,
+      skills: job.skills,
+      proposals: String(job.proposalCount),
+      featured: (job.matchScore ?? 0) > 4,
+    }))
+  }, [jobs]);
+
   const visibleJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return dashboardJobs.filter((job) => {
+    return mappedJobs.filter((job) => {
       const searchable = [
         job.title,
         job.company,
@@ -68,27 +245,11 @@ export function FreelancerDashboard() {
         .toLowerCase();
       if (query && !searchable.includes(query)) return false;
       if (activeTab === "Saved jobs") return saved.includes(job.id);
-      if (
-        filters.experienceLevels.length &&
-        !filters.experienceLevels.includes(job.level)
-      )
-        return false;
-      if (filters.durations.length && !filters.durations.includes(job.duration))
-        return false;
-      const budget = Number(job.budget.replace(/[^0-9.]/g, ""));
-      if (filters.minBudget && budget < Number(filters.minBudget)) return false;
-      if (filters.maxBudget && budget > Number(filters.maxBudget)) return false;
-      if (
-        filters.proposalRange !== "Any number" &&
-        job.proposals !== filters.proposalRange
-      )
-        return false;
-      if (filters.verifiedOnly && !job.verified) return false;
       return true;
     });
-  }, [activeTab, filters, saved, search]);
+  }, [activeTab, mappedJobs, saved, search]);
 
-  const toggleSaved = (id: number) =>
+  const toggleSaved = (id: number | string) =>
     setSaved((current) =>
       current.includes(id)
         ? current.filter((item) => item !== id)
@@ -106,7 +267,7 @@ export function FreelancerDashboard() {
               Saturday, July 25
             </p>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.045em] sm:text-4xl">
-              Good morning, Shahriar.
+              Good morning, {user?.firstName}.
             </h1>
             <p className="mt-2 text-sm text-[#72776f]">
               Here are fresh opportunities matched to your profile.
@@ -131,7 +292,14 @@ export function FreelancerDashboard() {
         </div>
 
         <div className="grid items-start gap-6 xl:grid-cols-[240px_minmax(0,1fr)_280px]">
-          <WorkspaceSidebar />
+          <WorkspaceSidebar
+            isLoaded={isLoaded}
+            profileMetaDataLoading={profileMetaDataLoading}
+            user={user}
+            profileMetaData={profileMetaData}
+            strength={strength}
+            strengthSuggestions={strengthSuggestions}
+          />
 
           <section className="min-w-0">
             <div className="px-3 pt-3 bg-white border rounded-2xl border-black/8">
@@ -168,34 +336,41 @@ export function FreelancerDashboard() {
             </div>
 
             <div className="grid gap-4 mt-4">
-              {visibleJobs.map((job) => (
-                <JobCard
-                  key={job.id}
-                  job={job}
-                  saved={saved.includes(job.id)}
-                  onSave={() => toggleSaved(job.id)}
-                  onPropose={() => setProposalJob(job)}
-                />
-              ))}
-              {!visibleJobs.length && (
-                <div className="px-6 py-16 text-center bg-white border border-dashed rounded-2xl border-black/12">
-                  <Icon
-                    icon="solar:case-minimalistic-linear"
-                    width="34"
-                    className="mx-auto text-[#7c8179]"
-                  />
-                  <h2 className="mt-4 text-lg font-semibold">
-                    No jobs here yet
-                  </h2>
-                  <p className="mt-2 text-sm text-[#777c74]">
-                    {activeTab === "Saved jobs"
-                      ? "Save a job and it will appear here."
-                      : activeFilterCount
-                        ? "Try adjusting or clearing your job filters."
-                        : "Try a broader search term."}
-                  </p>
-                </div>
+              {jobsLoading ? (
+                <JobCardSkeleton />
+              ) : (
+                <>
+                  {visibleJobs.map((job) => (
+                    <JobCard
+                      key={job.id}
+                      job={job}
+                      saved={saved.includes(job.id)}
+                      onSave={() => toggleSaved(job.id)}
+                      onPropose={() => setProposalJob(job)}
+                    />
+                  ))}
+                  {!visibleJobs.length && (
+                    <div className="px-6 py-16 text-center bg-white border border-dashed rounded-2xl border-black/12">
+                      <Icon
+                        icon="solar:case-minimalistic-linear"
+                        width="34"
+                        className="mx-auto text-[#7c8179]"
+                      />
+                      <h2 className="mt-4 text-lg font-semibold">
+                        No jobs here yet
+                      </h2>
+                      <p className="mt-2 text-sm text-[#777c74]">
+                        {activeTab === "Saved jobs"
+                          ? "Save a job and it will appear here."
+                          : activeFilterCount
+                            ? "Try adjusting or clearing your job filters."
+                            : "Try a broader search term."}
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
+
             </div>
           </section>
 
@@ -241,7 +416,7 @@ export function FreelancerDashboard() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => redirect("/settings?section=connects")}
+                  onClick={() => router.push("/settings?section=connects")}
                   className="mt-3 w-full cursor-pointer rounded-xl border border-black/10 py-2.5 text-xs font-semibold hover:bg-black/3"
                 >
                   Buy Connects
@@ -286,8 +461,7 @@ export function FreelancerDashboard() {
               </span>
               <h2 className="mt-4 font-semibold">Stand out to clients</h2>
               <p className="mt-2 text-xs leading-5 text-[#667064]">
-                Add two recent projects to your portfolio to improve your match
-                quality.
+                {profileMetaDataLoading || !isLoaded ? '...' : strengthSuggestions}
               </p>
               <Link
                 href="/my-profile"
