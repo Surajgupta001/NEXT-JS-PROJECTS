@@ -10,6 +10,20 @@ import { accounts, client_metadata, freelancer_metadata, freelancer_portfolios, 
 import { ApiError } from "../../utils/api-error.js";
 import { addConnects } from "../connects/connects.service.js";
 import { FreeLancerProfileData, PortfolioData, SaveFreelancerProfileInput } from "./@types.js";
+import { createClerkClient } from "@clerk/backend";
+
+const getClientCountry = async (clientId: string) => {
+    if (!env.clerkSecretKey) {
+        throw new ApiError(500, 'Authentication is not configured.');
+    }
+
+    const client = await createClerkClient({
+        secretKey: env.clerkSecretKey,
+    }).users.getUser(clientId);
+    const country = client.unsafeMetadata.country;
+
+    return typeof country === 'string' ? country : null;
+};
 
 export const getFreelancerProfile = async (userId: string): Promise<FreeLancerProfileData | null> => {
     const [result] = await database
@@ -256,11 +270,16 @@ export const getMatchedJobPosts = async (userId: string, filters: {
         .from(proposals)
         .groupBy(proposals.job_id);
 
+    const clientCountries = new Map(await Promise.all(
+        [...new Set(jobs.map(({ job }) => job.client_id))].map(async (clientId) => [clientId, await getClientCountry(clientId)] as const)
+    ));
+
     const counts = new Map(proposalCounts?.map((item) => [item.jobId, Number(item.count)]));
 
     const filteredJobs = jobs.map(({ job, companyName, paymentVerfied }) => ({
         ...job,
         companyName,
+        clientCountry: clientCountries.get(job.client_id) ?? null,
         paymentVerified: paymentVerfied === true,
         proposalCount: counts?.get(job.id) ?? 0,
     })).filter((job) => {
@@ -289,4 +308,41 @@ export const getMatchedJobPosts = async (userId: string, filters: {
             matchScore: skillMatches * 2 + contentMatches
         }
     }).filter((job) => job.matchScore > 0).sort((a, b) => b.matchScore - a.matchScore || new Date(b.published_At ?? b.created_At ?? 0).getTime() - new Date(a.published_At ?? a.created_At ?? 0).getTime());
+};
+
+export const getFreelancerJobPost = async (jobId: string) => {
+    const [result] = await database
+        .select({
+            job: job_posts,
+            companyName: client_metadata.company_name,
+            companyDescription: client_metadata.company_description,
+            paymentVerfied: accounts.paymentMethodVerified,
+            clientJoinedAt: accounts.created_At,
+        })
+        .from(job_posts)
+        .innerJoin(accounts, eq(job_posts.client_id, accounts.auth_id))
+        .innerJoin(client_metadata, eq(job_posts.client_id, client_metadata.auth_id))
+        .where(and(eq(job_posts.id, jobId), eq(job_posts.status, 'PUBLISHED')))
+        .limit(1);
+
+    if (!result) throw new ApiError(404, 'Job post not found');
+
+    const [proposalTotal] = await database
+        .select({
+            count: count(proposals.id)
+        })
+        .from(proposals)
+        .where(eq(proposals.job_id, jobId));
+
+    const clientCountry = await getClientCountry(result.job.client_id);
+
+    return {
+        ...result.job,
+        companyName: result.companyName,
+        companyDescription: result.companyDescription,
+        clientCountry,
+        paymentVerified: result.paymentVerfied === true,
+        clientJoinedAt: result.clientJoinedAt,
+        proposalCount: Number(proposalTotal?.count ?? 0)
+    }
 };

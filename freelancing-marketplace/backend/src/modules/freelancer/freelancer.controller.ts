@@ -4,7 +4,7 @@ import { ApiResponse } from "../../types/common.types.js";
 import { ApiError } from "../../utils/api-error.js";
 import { asyncHandler } from "../../utils/async-handler.js";
 import { FreeLancerProfileData, SaveFreelancerProfileInput } from "./@types.js";
-import { getFreelancerProfile, getMatchedJobPosts, saveFreelancerProfile } from "./freelancer.service.js";
+import { getFreelancerJobPost, getFreelancerProfile, getMatchedJobPosts, saveFreelancerProfile } from "./freelancer.service.js";
 import { parse } from "node:path";
 
 export const requireFreelancer = (request: Parameters<RequestHandler>[0]) => {
@@ -156,5 +156,16 @@ export const getFreelancerJobFeed: RequestHandler = asyncHandler(async (request,
         success: true,
         message: filters.sort === 'recent' ? 'Recent job posts retrieved' : 'Best matched job posts retrieved',
         data: jobs
+    });
+});
+
+export const getFreelancerJobDetails: RequestHandler = asyncHandler(async (request, response) => {
+    requireFreelancer(request);
+    const job = await getFreelancerJobPost(requiredText(request.params.id, 'jobId'));
+    
+    response.status(200).json({
+        success: true,
+        message: 'Job details retrieved',
+        data: job
     });
 });
