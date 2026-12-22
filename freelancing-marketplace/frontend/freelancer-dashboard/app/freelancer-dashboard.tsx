@@ -185,6 +185,7 @@ export function FreelancerDashboard() {
     Object.entries(proposalRange(filters.proposalRange)).forEach(
       ([key, value]) => params.set(key, value)
     )
+    return params.toString();
   }, [activeTab, filters]);
 
   const { data: jobs = [], isLoading: jobsLoading } = useQuery({

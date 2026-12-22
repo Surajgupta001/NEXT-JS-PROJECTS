@@ -246,9 +246,7 @@ export const getMatchedJobPosts = async (userId: string, filters: {
         .from(freelancer_metadata)
         .where(eq(freelancer_metadata.auth_id, userId));
 
-    if (!profile) throw new ApiError(404, 'Freelancer profile not found');
-
-    const skills = profile.skills.map((skill) => skill.toLowerCase());
+    const skills = (profile?.skills ?? []).map((skill) => skill.toLowerCase());
 
     const jobs = await database
         .select({
@@ -307,7 +305,7 @@ export const getMatchedJobPosts = async (userId: string, filters: {
             ...job,
             matchScore: skillMatches * 2 + contentMatches
         }
-    }).filter((job) => job.matchScore > 0).sort((a, b) => b.matchScore - a.matchScore || new Date(b.published_At ?? b.created_At ?? 0).getTime() - new Date(a.published_At ?? a.created_At ?? 0).getTime());
+    }).sort((a, b) => b.matchScore - a.matchScore || new Date(b.published_At ?? b.created_At ?? 0).getTime() - new Date(a.published_At ?? a.created_At ?? 0).getTime());
 };
 
 export const getFreelancerJobPost = async (jobId: string) => {
