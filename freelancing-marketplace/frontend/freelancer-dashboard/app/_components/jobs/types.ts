@@ -1,5 +1,5 @@
 export type Job = {
-  id: number;
+  id: number | string;
   title: string;
   company: string;
   verified: boolean;
@@ -11,8 +11,8 @@ export type Job = {
   description: string;
   skills: string[];
   proposals: string;
-  clientRating: number;
-  clientSpent: string;
-  location: string;
+  clientRating?: number;
+  clientSpent?: string;
+  location?: string;
   featured?: boolean;
 };

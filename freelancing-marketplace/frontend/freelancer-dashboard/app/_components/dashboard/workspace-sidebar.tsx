@@ -4,79 +4,30 @@ import { Icon } from "@iconify/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { sidebarNavigation } from "./navigation";
-import { getToken, useUser } from "@clerk/nextjs";
-import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
+import type { UserResource } from "@clerk/nextjs/types";
 
-export function WorkspaceSidebar() {
+type WorkspaceSidebarProps = {
+  profileMetaDataLoading?: boolean;
+  isLoaded?: boolean;
+  user?: UserResource | null;
+  profileMetaData?: { professional_title?: string } | null;
+  strength?: number;
+  strengthSuggestions?: string[];
+};
+
+export function WorkspaceSidebar({
+  profileMetaDataLoading,
+  isLoaded,
+  user,
+  profileMetaData,
+  strength = 0,
+  strengthSuggestions = [],
+}: WorkspaceSidebarProps) {
 
   const pathname = usePathname();
 
-  const { user, isLoaded } = useUser();
-
-  const { data: profileMetaData, isLoading: profileMetaDataLoading } = useQuery({
-    queryKey: ['profile-metadata'],
-    enabled: Boolean(user),
-    queryFn: async () => {
-      const token = await getToken();
-
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SERVER_URI}/freelancer/profile?role=freelancer`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-        cache: 'no-store',
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Failed to fetch profile metadata');
-      }
-
-      return result.data;
-    }
-  });
-
-  const profileLoading = !isLoaded || profileMetaDataLoading;
-
-  const personalFields = [
-    user?.firstName,
-    user?.lastName,
-    profileMetaData?.country,
-    profileMetaData?.city,
-  ];
-
-  const professionalFields = [
-    profileMetaData?.professional_title,
-    profileMetaData?.professional_description,
-    profileMetaData?.hourly_rate,
-    profileMetaData?.availability_status,
-    profileMetaData?.weekly_availability,
-    profileMetaData?.experience_level,
-  ];
-
-  const skills = profileMetaData?.skills || [];
-  const portfolios = profileMetaData?.portfolio || [];
-  const completedLanguages = profileMetaData?.languages?.filter(
-    (item: { language: string }) => item.language
-  ).length ?? 0;
-  const strength = Number((
-    (user?.hasImage ? 10 : 0) +
-    personalFields.filter(Boolean).length * 3.75 +
-    professionalFields.filter(Boolean).length * 5 +
-    Math.min(skills.length / 10, 1) * 15 +
-    Math.min(completedLanguages / 3, 1) * 10 +
-    Math.min(portfolios.length / 3, 1) * 20
-  ).toFixed(2));
-
-  const strengthSuggestions = [
-    !user?.hasImage && "Add a profile photo",
-    personalFields.some((field) => !field) && "Complete your personal details",
-    professionalFields.some((field) => !field) && "Complete your professional details",
-    skills.length < 10 && `Add ${10 - skills.length} more skills`,
-    completedLanguages < 3 && `Add ${3 - completedLanguages} more languages`,
-    portfolios.length < 3 && `Add ${3 - portfolios.length} more portfolio projects`,
-  ].filter(Boolean) as string[];
+  const profileLoading = !isLoaded || Boolean(profileMetaDataLoading);
 
   return (
     <aside className="grid gap-5 xl:sticky xl:top-24">
@@ -102,18 +53,24 @@ export function WorkspaceSidebar() {
             <div className="mt-4 h-3 rounded-full bg-[#dce3d9]" />
           </div>
         </section>
-      ) : (
+      ) : user ? (
         <section className="p-5 bg-white border rounded-2xl border-black/8">
           <div className="flex items-center gap-3">
-            <Image
-              src={user.imageUrl!}
-              alt={user.fullName!}
-              width={40}
-              height={40}
-              className='flex items-center justify-center object-cover w-12 h-12 rounded-full'
-            />
+            {user.imageUrl ? (
+              <Image
+                src={user.imageUrl}
+                alt={user.fullName ?? "Freelancer profile"}
+                width={48}
+                height={48}
+                className="h-12 w-12 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#496e67] text-sm font-semibold text-white">
+                {(user.fullName ?? user.firstName ?? "F").charAt(0).toUpperCase()}
+              </span>
+            )}
             <div className="min-w-0">
-              <h2 className="font-semibold truncate">{user?.fullName}</h2>
+              <h2 className="font-semibold truncate">{user.fullName}</h2>
               <p className="truncate text-xs text-[#7b8078]">
                 {profileMetaData?.professional_title}
               </p>
@@ -156,8 +113,8 @@ export function WorkspaceSidebar() {
           >
             Preview your profile
           </Link>
-        </section >
-      )}
+        </section>
+      ) : null}
 
       <nav className="p-2 text-sm bg-white border rounded-2xl border-black/8">
         {sidebarNavigation.map((item) => {

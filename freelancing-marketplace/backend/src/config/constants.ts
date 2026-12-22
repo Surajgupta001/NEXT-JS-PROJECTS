@@ -11,9 +11,9 @@ export const getAccountAuthCacheKey = (
     return `account-auth:${userId}:${role}`;
 };
 
-export const requiredText = (value: string | undefined, fileName: string): string => {
+export const requiredText = (value: string | undefined | string[], fieldName: string): string => {
     if (typeof value !== "string" || !value.trim()) {
-        throw new ApiError(400, `${fileName} is required and must be a non-empty string.`);
+        throw new ApiError(400, `${fieldName} is required and must be a non-empty string.`);
     }
 
     return value.trim();
