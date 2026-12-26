@@ -113,6 +113,13 @@
       "when": 1795860712137,
       "tag": "0015_easy_warstar",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798295183887,
+      "tag": "0016_chubby_luke_cage",
+      "breakpoints": true
     }
   ]
 }
