@@ -1,0 +1,33 @@
+import { RequestHandler } from "express";
+import { asyncHandler } from "../../utils/async-handler.js";
+import { requireFreelancer } from "../freelancer/freelancer.controller.js";
+import { requiredText } from "../../config/constants.js";
+import { ApiError } from "../../utils/api-error.js";
+import { submitProposal } from "./proposals.service.js";
+
+export const createProposal: RequestHandler = asyncHandler(async (request, response) => {
+    const auth = requireFreelancer(request);
+    const coverLetter = requiredText(request.body?.coverLetter, "Cover letter");
+    const bitAmount = Number(request.body?.bitAmount);
+    const screeningAnswers = Array.isArray(request.body?.screeningAnswers) ? request.body.screeningAnswers.map((answer: unknown) => typeof answer === "string" ? answer.trim() : "") : [];
+    if (coverLetter.length < 80) {
+        throw new ApiError(400, "Cover letter must be at least 80 characters long.");
+    }
+    if (!Number.isFinite(bitAmount) || bitAmount <= 0 || bitAmount > 1000000) {
+        throw new ApiError(400, "Enter a valid amount.");
+    }
+
+    const result = await submitProposal(auth.userId, {
+        jobId: requiredText(request.body?.jobId, "Job post"),
+        coverLetter,
+        bitAmount,
+        duration: requiredText(request.body?.duration, "Delivery Duration"),
+        screeningAnswers,
+    })
+
+    response.status(201).json({
+        success: true,
+        message: "Proposal submitted successfully.",
+        data: result,
+    })
+});

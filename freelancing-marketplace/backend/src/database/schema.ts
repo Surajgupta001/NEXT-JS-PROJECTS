@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { boolean, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const accountRole = pgEnum("account_role", ["FREELANCER", "CLIENT"]);
 
@@ -189,7 +189,7 @@ export const proposals = pgTable("proposals", {
     status: text("status").notNull().default("SUBMITTED"),
     created_At: timestamp("created_At", { withTimezone: true }).defaultNow(),
     updated_At: timestamp("updated_At", { withTimezone: true }).defaultNow(),
-});
+}, (table) => [uniqueIndex("proposal_sender_job_unique").on(table.sender_id, table.job_id)]);
 
 export const proposalsRelations = relations(proposals, ({ one }) => ({
     job: one(job_posts, {
