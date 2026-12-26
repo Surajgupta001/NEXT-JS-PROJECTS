@@ -8,19 +8,19 @@ import { submitProposal } from "./proposals.service.js";
 export const createProposal: RequestHandler = asyncHandler(async (request, response) => {
     const auth = requireFreelancer(request);
     const coverLetter = requiredText(request.body?.coverLetter, "Cover letter");
-    const bitAmount = Number(request.body?.bitAmount);
+    const bidAmount = Number(request.body?.bidAmount);
     const screeningAnswers = Array.isArray(request.body?.screeningAnswers) ? request.body.screeningAnswers.map((answer: unknown) => typeof answer === "string" ? answer.trim() : "") : [];
     if (coverLetter.length < 80) {
         throw new ApiError(400, "Cover letter must be at least 80 characters long.");
     }
-    if (!Number.isFinite(bitAmount) || bitAmount <= 0 || bitAmount > 1000000) {
+    if (!Number.isFinite(bidAmount) || bidAmount <= 0 || bidAmount > 1000000) {
         throw new ApiError(400, "Enter a valid amount.");
     }
 
     const result = await submitProposal(auth.userId, {
         jobId: requiredText(request.body?.jobId, "Job post"),
         coverLetter,
-        bitAmount,
+        bidAmount,
         duration: requiredText(request.body?.duration, "Delivery Duration"),
         screeningAnswers,
     })

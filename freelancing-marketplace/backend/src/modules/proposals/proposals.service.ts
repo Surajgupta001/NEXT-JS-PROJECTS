@@ -10,7 +10,7 @@ export const submitProposal = async (
     input: {
         jobId: string;
         coverLetter: string;
-        bitAmount: number;
+        bidAmount: number;
         duration: string;
         screeningAnswers: string[];
     }
@@ -57,7 +57,7 @@ export const submitProposal = async (
             sender_id: freelancerId,
             sender_type: "FREELANCER",
             cover_letter: input.coverLetter,
-            bid_amount: input.bitAmount.toString(),
+            bid_amount: input.bidAmount.toString(),
             duration: input.duration,
             screening_answers: questions.map((question, index) => ({
                 question,
