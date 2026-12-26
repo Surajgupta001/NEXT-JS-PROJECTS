@@ -13,6 +13,7 @@ export type Job = {
   proposals: string;
   clientRating?: number;
   clientSpent?: string;
+  screeningQuestions?: string[];
   location?: string;
   featured?: boolean;
 };

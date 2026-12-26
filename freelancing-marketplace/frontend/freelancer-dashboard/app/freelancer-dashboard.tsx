@@ -26,6 +26,7 @@ type DashboardJobResponse = {
   expected_duration: string;
   description: string;
   skills: string[];
+  screening_questions: string[] | null;
   proposalCount: number;
   matchScore?: number;
 };
@@ -228,6 +229,7 @@ export function FreelancerDashboard() {
       duration: job.expected_duration,
       description: job.description,
       skills: job.skills,
+      screeningQuestions: job.screening_questions ?? [],
       proposals: String(job.proposalCount),
       featured: (job.matchScore ?? 0) > 4,
     }))
