@@ -8,6 +8,7 @@ import { Icon } from "@iconify/react";
 import Link from "next/link";
 import { format } from "timeago.js";
 import { countries } from "@/utils/countries";
+import { useProposalMetadata } from "@/app/_components/proposals/use-proposal-metadata";
 
 type JobDetailsData = {
     id: string;
@@ -73,7 +74,7 @@ const JobDetailsSkeleton = () => {
                 <div className="mt-4 h-9 w-36 rounded bg-[#dde2da]" />
                 <div className="mt-8 h-12 rounded-xl bg-[#e4e8e1]" />
                 <div className="mt-3 h-12 rounded-xl bg-[#edf0eb]" />
-                </div>
+            </div>
         </main>
     )
 };
@@ -103,6 +104,10 @@ const JobsDetails = () => {
             return result.data;
         }
     });
+
+    const { data: proposalMetadata, isLoading: proposalMetadataLoading } = useProposalMetadata();
+
+    const hasApplied = proposalMetadata?.proposals?.some((proposal) => proposal.jobId === id) ?? false;
 
     return (
         <div className="min-h-svh bg-[#f4f6f2] font-(family-name:--font-dm-sans) text-[#242724]">
@@ -259,18 +264,33 @@ const JobsDetails = () => {
                             <p className="text-xs font-medium text-[#7c8179]">Total fixed budget</p>
                             <p className="mt-2 text-3xl font-semibold tracking-tight">${Number(job.total_budget).toLocaleString()}</p>
                             <p className="mt-2 text-xs leading-5 text-[#777d75]">Protected through milestone-based payments</p>
-                            <Link
-                                href={`/?proposal=${job.id}`}
-                                className="mt-6 flex w-full items-center justify-center rounded-xl bg-[#252724] px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#3b3e39]"
-                            >
-                                Submit a proposal
-                            </Link>
-                            <button
-                                type="button"
-                                className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-black/10 px-4 py-3 text-sm font-semibold text-[#4e774b] transition hover:bg-[#f3f5f1]"
-                            >
-                                <Icon icon="solar:bookmark-linear" /> Save job
-                            </button>
+                            {
+                                proposalMetadataLoading || hasApplied ? (
+                                    <button
+                                        type="button"
+                                        disabled
+                                        aria-live="polite"
+                                        className="mt-6 flex w-full items-center justify-center rounded-xl bg-[#252724] px-4 py-3 text-center text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {hasApplied ? "Proposal submitted" : "Checking proposal..."}
+                                    </button>
+                                ) : (
+                                    <>
+                                        <Link
+                                            href={`/?proposal=${id}`}
+                                            className="mt-6 flex w-full items-center justify-center rounded-xl bg-[#252724] px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#3b3e39]"
+                                        >
+                                            Submit a proposal
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-black/10 px-4 py-3 text-sm font-semibold text-[#4e774b] transition hover:bg-[#f3f5f1]"
+                                        >
+                                            <Icon icon="solar:bookmark-linear" /> Save job
+                                        </button>
+                                    </>
+                                )
+                            }
                             <p className="mt-5 text-xs text-center text-[#81867e]">
                                 {propsalLabel(job.proposalCount)}
                             </p>

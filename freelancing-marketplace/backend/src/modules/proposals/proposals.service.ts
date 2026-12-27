@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { CONNECTS_CACHE_TTL_SECONDS, getConnectsCacheKey, PROPOSAL_CONNECTS } from "../../config/constants.js";
 import { redis } from "../../config/redis.js";
 import { database } from "../../database/client.js";
@@ -86,4 +86,39 @@ export const submitProposal = async (
     );
 
     return result;
+};
+
+const ACTIVE_PROPOSAL_STATUSES = new Set([
+    "submitted",
+    "viewed",
+    "interviewed",
+    "hired",
+]);
+
+export const getFreelancerProposalMetaData = async (freelancerId: string) => {
+    const freelancerProposals = await database.select({
+        jobId: proposals.job_id,
+        status: proposals.status,
+        submittedAt: proposals.created_At,
+    }).from(proposals)
+        .where(and(
+            eq(proposals.sender_id, freelancerId),
+            eq(proposals.sender_type, "FREELANCER")
+        ))
+        .orderBy(desc(proposals.created_At));
+
+    const normalisedProposals = freelancerProposals.map((proposal) => ({
+        ...proposal,
+        status: proposal.status.toLowerCase(),
+    }));
+
+    return {
+        proposals: normalisedProposals,
+        counts: {
+            total: normalisedProposals.length,
+            active: normalisedProposals.filter((proposal) => ACTIVE_PROPOSAL_STATUSES.has(proposal.status)).length,
+            viewed: normalisedProposals.filter((proposal) => proposal.status === "viewed").length,
+            interviewed: normalisedProposals.filter((proposal) => proposal.status === "interviewed").length,
+        }
+    }
 };
