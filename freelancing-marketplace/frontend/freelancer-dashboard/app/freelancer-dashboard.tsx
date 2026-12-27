@@ -13,6 +13,7 @@ import { emptyJobFilters, JobFilterPopover, type JobFilters } from "./_component
 import { ProposalModal } from "./_components/jobs/proposal-modal";
 import type { Job } from "./_components/jobs/types";
 import { useUser, useAuth } from "@clerk/nextjs";
+import { useProposalMetadata } from "./_components/proposals/use-proposal-metadata";
 
 type DashboardJobResponse = {
   id: string;
@@ -235,6 +236,12 @@ export function FreelancerDashboard() {
     }))
   }, [jobs]);
 
+  const {data: proposalMetadata, isLoading: proposalMetadataLoading} = useProposalMetadata();
+
+  const appliedJobIds = useMemo(() => new Set<string | number>(
+    proposalMetadata?.proposals?.map((proposal) => proposal.jobId) ?? []
+  ), [proposalMetadata]);
+
   const visibleJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
     return mappedJobs.filter((job) => {
@@ -350,6 +357,8 @@ export function FreelancerDashboard() {
                       saved={saved.includes(job.id)}
                       onSave={() => toggleSaved(job.id)}
                       onPropose={() => setProposalJob(job)}
+                      hasApplied={appliedJobIds.has(job.id)}
+                      proposalMetadataLoading={proposalMetadataLoading}
                     />
                   ))}
                   {!visibleJobs.length && (
@@ -390,9 +399,9 @@ export function FreelancerDashboard() {
               </div>
               <div className="grid grid-cols-3 gap-2 mt-5 text-center">
                 {[
-                  ["7", "Active"],
-                  ["3", "Viewed"],
-                  ["2", "Interviews"],
+                  [String(proposalMetadata?.counts?.active ?? "..."), "Active"],
+                  [String(proposalMetadata?.counts?.viewed ?? "..."), "Viewed"],
+                  [String(proposalMetadata?.counts?.interviewed ?? "..."), "Interviews"],
                 ].map(([value, label], index) => (
                   <div
                     key={label}

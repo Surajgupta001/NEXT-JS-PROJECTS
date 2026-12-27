@@ -4,6 +4,8 @@ import { Icon } from "@iconify/react";
 import { FormEvent, useState } from "react";
 import type { Job } from "./types";
 import { useAuth } from "@clerk/nextjs";
+import { proposalMetadataQueryKey } from "../proposals/use-proposal-metadata";
+import { useQueryClient } from "@tanstack/react-query";
 
 type ProposalModalProps = {
   job: Job;
@@ -16,6 +18,7 @@ export function ProposalModal({ job, onClose }: ProposalModalProps) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const { getToken } = useAuth();
+  const queryClient = useQueryClient();
 
   const submitProposal = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -46,9 +49,13 @@ export function ProposalModal({ job, onClose }: ProposalModalProps) {
         return;
       }
 
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: proposalMetadataQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ["connects"] }),
+      ]);
       setSubmitted(true);
-    } catch {
-      setError("Proposal could not be submitted. Please try again.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Proposal could not be submitted.");
     } finally {
       setSubmitting(false);
     }
@@ -147,15 +154,17 @@ export function ProposalModal({ job, onClose }: ProposalModalProps) {
                   You’ll use 6 Connects.
                 </strong>
               </div>
-              {error && <p className="text-red-600 test-sm">{error}</p>}
+              {error && <p className="text-sm text-red-600">{error}</p>}
               <div className="flex justify-end gap-3 pt-5 border-t border-black/7">
-                <button type="button" onClick={onClose} className="cursor-pointer rounded-xl border border-black/10 px-5 py-2.5 text-sm font-semibold">Cancel</button>
+                <button type="button" onClick={onClose} className="cursor-pointer rounded-xl border border-black/10 px-5 py-2.5 text-sm font-semibold">
+                  Cancel
+                </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="cursor-pointer rounded-xl bg-[#252724] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  className="cursor-pointer rounded-xl bg-[#252724] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {submitting ? "Sending..." : "Send proposal"}
+                  {submitting ? "Submitting..." : "Send proposal"}
                 </button>
               </div>
             </form>
